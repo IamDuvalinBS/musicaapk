@@ -5,7 +5,7 @@ on:
 
 env:
   # La direccion de tu web de musica. Revisa que sea exactamente la tuya.
-  WEB: https://mambomusic.iamduvalin-43c.workers.dev
+  WEB: https://musica.iamduvalin-43c.workers.dev
 
 jobs:
   apk:

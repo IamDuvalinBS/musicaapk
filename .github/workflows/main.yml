@@ -142,7 +142,11 @@ jobs:
                   s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);
                   s.setMediaPlaybackRequiresUserGesture(false);
-                  web.setWebViewClient(new WebViewClient() {
+                  android.webkit.ServiceWorkerController.getInstance().setServiceWorkerClient(new android.webkit.ServiceWorkerClient() {
+                  @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) { return archivo(r.getUrl()); }
+              });
+              web.setWebViewClient(new WebViewClient() {
+                  @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return archivo(r.getUrl()); }
                       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                           String e = r.getUrl().getScheme();
                           return !("https".equals(e) || "http".equals(e)); // ignora enlaces que abren otras apps
@@ -314,7 +318,100 @@ jobs:
                   }
               }
 
-              class Puente {
+                  java.io.File temporal(String id) { return new java.io.File(getCacheDir(), id + ".m4a"); }
+
+              // La web pide /api/nativo?v=ID y recibe el archivo que bajó el teléfono
+              WebResourceResponse archivo(Uri u) {
+                  if (!"/api/nativo".equals(u.getPath())) return null;
+                  String id = u.getQueryParameter("v");
+                  if (id == null || !id.matches("[A-Za-z0-9_-]{11}")) return null;
+                  try { return new WebResourceResponse("audio/mp4", null, new java.io.FileInputStream(temporal(id))); }
+                  catch (Exception e) { return null; }
+              }
+
+              java.net.HttpURLConnection abre(String url, String agente) throws Exception {
+                  java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                  c.setConnectTimeout(15000);
+                  c.setReadTimeout(30000);
+                  c.setRequestProperty("User-Agent", agente);
+                  return c;
+              }
+
+              static final String AGENTE = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
+
+              String enlace(String id) throws Exception {
+                  String visita = null, motivo = "sin enlace de audio";
+                  for (int intento = 0; intento < 2; intento++) {
+                      org.json.JSONObject cliente = new org.json.JSONObject()
+                          .put("clientName", "ANDROID_VR").put("clientVersion", "1.65.10")
+                          .put("deviceMake", "Oculus").put("deviceModel", "Quest 3").put("androidSdkVersion", 32)
+                          .put("osName", "Android").put("osVersion", "12L").put("hl", "es").put("gl", "MX");
+                      if (visita != null) cliente.put("visitorData", visita);
+                      org.json.JSONObject cuerpo = new org.json.JSONObject()
+                          .put("context", new org.json.JSONObject().put("client", cliente))
+                          .put("videoId", id).put("contentCheckOk", true).put("racyCheckOk", true);
+                      java.net.HttpURLConnection c = abre("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", AGENTE);
+                      c.setDoOutput(true);
+                      c.setRequestProperty("Content-Type", "application/json");
+                      try (java.io.OutputStream o = c.getOutputStream()) { o.write(cuerpo.toString().getBytes("UTF-8")); }
+                      org.json.JSONObject j = new org.json.JSONObject(
+                          new java.util.Scanner(c.getInputStream(), "UTF-8").useDelimiter("\\A").next());
+                      org.json.JSONObject datos = j.optJSONObject("streamingData");
+                      org.json.JSONArray formatos = datos == null ? null : datos.optJSONArray("adaptiveFormats");
+                      String mejor = null;
+                      int calidad = -1;
+                      for (int i = 0; formatos != null && i < formatos.length(); i++) {
+                          org.json.JSONObject f = formatos.getJSONObject(i);
+                          if (f.has("url") && f.optString("mimeType").startsWith("audio/mp4") && f.optInt("bitrate") > calidad) {
+                              mejor = f.getString("url");
+                              calidad = f.optInt("bitrate");
+                          }
+                      }
+                      if (mejor != null) return mejor;
+                      org.json.JSONObject p = j.optJSONObject("playabilityStatus");
+                      if (p != null) motivo = p.optString("status") + " " + p.optString("reason");
+                      org.json.JSONObject rc = j.optJSONObject("responseContext");
+                      visita = rc == null ? null : rc.optString("visitorData", null);
+                  }
+                  throw new Exception(motivo);
+              }
+
+              void bajaAudio(String id) {
+                  String error = "";
+                  try {
+                      String url = enlace(id);
+                      long van = 0, total = 1;
+                      try (java.io.OutputStream out = new java.io.FileOutputStream(temporal(id))) {
+                          byte[] trozo = new byte[65536];
+                          while (van < total) {
+                              java.net.HttpURLConnection c = abre(url, AGENTE);
+                              c.setRequestProperty("Range", "bytes=" + van + "-" + (van + 1048575));
+                              if (c.getResponseCode() != 206) throw new Exception("cdn " + c.getResponseCode());
+                              String rango = c.getHeaderField("Content-Range");
+                              total = Long.parseLong(rango.substring(rango.indexOf('/') + 1));
+                              long antes = van;
+                              try (java.io.InputStream in = c.getInputStream()) {
+                                  int n;
+                                  while ((n = in.read(trozo)) > 0) { out.write(trozo, 0, n); van += n; }
+                              }
+                              if (van == antes) throw new Exception("descarga incompleta");
+                          }
+                      }
+                  } catch (Exception e) {
+                      temporal(id).delete();
+                      error = String.valueOf(e.getMessage());
+                  }
+                  String js = "window.bajada && bajada('" + id + "', " + org.json.JSONObject.quote(error) + ")";
+                  web.post(() -> web.evaluateJavascript(js, null));
+              }
+
+          class Puente {
+              @JavascriptInterface public void baja(String id) {
+                  if (id.matches("[A-Za-z0-9_-]{11}")) new Thread(() -> bajaAudio(id)).start();
+              }
+              @JavascriptInterface public void limpia(String id) {
+                  if (id.matches("[A-Za-z0-9_-]{11}")) temporal(id).delete();
+              }
                   @JavascriptInterface public void google() { runOnUiThread(() -> entrarConGoogle()); }
                   @JavascriptInterface public void estado(String titulo, String artista, boolean sonando) {
                       android.content.Intent i = new android.content.Intent(MainActivity.this, Musica.class)

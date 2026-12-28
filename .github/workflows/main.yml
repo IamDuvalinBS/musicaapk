@@ -89,7 +89,7 @@ jobs:
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.WAKE_LOCK"/>
-            <application android:label="Mambo Music" android:icon="@drawable/logo" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <application android:label="Mambo Music" android:appCategory="audio" android:icon="@drawable/logo" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
                         android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
                 <intent-filter>
@@ -440,6 +440,22 @@ jobs:
                   if (id.matches("[A-Za-z0-9_-]{11}")) temporal(id).delete();
               }
                   @JavascriptInterface public void google() { runOnUiThread(() -> entrarConGoogle()); }
+                  @JavascriptInterface public void portada(String id) {
+                      if (!id.matches("[A-Za-z0-9_-]{11}") || id.equals(Musica.arteId)) return;
+                      Musica.arteId = id; Musica.arte = null;
+                      new Thread(() -> {
+                          try (java.io.InputStream in = new java.net.URL("https://i.ytimg.com/vi/" + id + "/mqdefault.jpg").openStream()) {
+                              android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeStream(in);
+                              if (!id.equals(Musica.arteId)) return;
+                              Musica.arte = b;
+                              startForegroundService(new android.content.Intent(MainActivity.this, Musica.class));
+                          } catch (Exception e) { Musica.arteId = ""; }
+                      }).start();
+                  }
+                  @JavascriptInterface public void progreso(int pos, int dur) {
+                      Musica.pos = pos; Musica.dur = dur;
+                      try { startForegroundService(new android.content.Intent(MainActivity.this, Musica.class)); } catch (Exception e) {}
+                  }
                   @JavascriptInterface public void estado(String titulo, String artista, boolean sonando) {
                       android.content.Intent i = new android.content.Intent(MainActivity.this, Musica.class)
                           .putExtra("t", titulo).putExtra("a", artista).putExtra("s", sonando);
@@ -463,6 +479,9 @@ jobs:
           // Mantiene la app viva en segundo plano y muestra la tarjeta con los controles
           public class Musica extends Service {
               static java.util.function.Consumer<String> mando;
+              static volatile long pos = 0, dur = 0;
+              static volatile android.graphics.Bitmap arte;
+              static volatile String arteId = "";
               MediaSession sesion;
               PowerManager.WakeLock despierto;
 
@@ -479,7 +498,10 @@ jobs:
                       @Override public void onPause() { manda("pause"); }
                       @Override public void onSkipToNext() { manda("sig"); }
                       @Override public void onSkipToPrevious() { manda("ant"); }
+                      @Override public void onSeekTo(long p) { pos = p; manda("seek:" + p); }
                   });
+                  sesion.setSessionActivity(PendingIntent.getActivity(this, 0,
+                      getPackageManager().getLaunchIntentForPackage(getPackageName()), PendingIntent.FLAG_IMMUTABLE));
                   sesion.setActive(true);
               }
 
@@ -494,7 +516,8 @@ jobs:
 
               @Override public int onStartCommand(Intent i, int flags, int id) {
                   if (i != null && i.getAction() != null) manda(i.getAction());
-                  else if (i != null) {
+                  else if (i != null && i.hasExtra("t")) {
+                      if (!i.getStringExtra("t").equals(titulo)) { pos = 0; dur = 0; }
                       titulo = i.getStringExtra("t");
                       artista = i.getStringExtra("a");
                       sonando = i.getBooleanExtra("s", false);
@@ -502,14 +525,18 @@ jobs:
                   if (sonando) despierto.acquire(60 * 60 * 1000L); else if (despierto.isHeld()) despierto.release();
                   sesion.setMetadata(new MediaMetadata.Builder()
                       .putString(MediaMetadata.METADATA_KEY_TITLE, titulo)
-                      .putString(MediaMetadata.METADATA_KEY_ARTIST, artista).build());
+                      .putString(MediaMetadata.METADATA_KEY_ARTIST, artista)
+                      .putLong(MediaMetadata.METADATA_KEY_DURATION, dur > 0 ? dur : -1)
+                      .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, arte).build());
                   sesion.setPlaybackState(new PlaybackState.Builder()
                       .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
-                          | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+                          | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS)
                       .setState(sonando ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
-                          PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f).build());
+                          pos, sonando ? 1f : 0f).build());
                   Notification n = new Notification.Builder(this, "musica")
                       .setSmallIcon(android.R.drawable.ic_media_play)
+                      .setLargeIcon(arte).setCategory(Notification.CATEGORY_TRANSPORT)
+                      .setVisibility(Notification.VISIBILITY_PUBLIC).setOnlyAlertOnce(true)
                       .setContentTitle(titulo).setContentText(artista).setOngoing(sonando)
                       .setContentIntent(PendingIntent.getActivity(this, 0,
                           getPackageManager().getLaunchIntentForPackage(getPackageName()), PendingIntent.FLAG_IMMUTABLE))

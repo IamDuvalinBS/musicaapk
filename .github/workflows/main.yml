@@ -70,6 +70,7 @@ jobs:
               }
           }
           dependencies {
+              implementation 'androidx.activity:activity:1.9.3'
               implementation 'androidx.credentials:credentials:1.3.0'
               implementation 'androidx.credentials:credentials-play-services-auth:1.3.0'
               implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
@@ -79,12 +80,14 @@ jobs:
           cat > $P/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+            <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.WAKE_LOCK"/>
             <application android:label="Mambo Music" android:icon="@drawable/logo" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-              <activity android:name=".MainActivity" android:exported="true"
+              <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
                         android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
@@ -113,6 +116,19 @@ jobs:
 
               @Override protected void onCreate(Bundle b) {
                   super.onCreate(b);
+                  final android.content.SharedPreferences sp = getSharedPreferences("crash", 0);
+                  String previo = sp.getString("e", null);
+                  if (previo != null) {
+                      sp.edit().remove("e").apply();
+                      new android.app.AlertDialog.Builder(this).setTitle("Error anterior").setMessage(previo).show();
+                  }
+                  Thread.setDefaultUncaughtExceptionHandler((t, ex) -> {
+                      java.io.StringWriter sw = new java.io.StringWriter();
+                      ex.printStackTrace(new java.io.PrintWriter(sw));
+                      String m = sw.toString();
+                      sp.edit().putString("e", m.substring(0, Math.min(m.length(), 1500))).commit();
+                      System.exit(1);
+                  });
                   // Sigue "visible" para la web aunque salgas de la app: así no se pausa
                   web = new WebView(this) {
                       @Override protected void onWindowVisibilityChanged(int v) { super.onWindowVisibilityChanged(android.view.View.VISIBLE); }
@@ -131,9 +147,26 @@ jobs:
                       }
                   });
                   web.setWebChromeClient(new WebChromeClient());
-                  web.setFitsSystemWindows(true);
-                  setContentView(web);
-                  buscaVersion();
+                  FrameLayout raiz = new FrameLayout(this);
+                  raiz.setFitsSystemWindows(true);
+                  raiz.addView(web, new FrameLayout.LayoutParams(-1, -1));
+                  setContentView(raiz);
+                  boton = new Button(this);
+                  boton.setText("\u2B07 Actualizar app");
+                  boton.setAllCaps(false);
+                  boton.setTextColor(0xFFFFFFFF);
+                  boton.setTextSize(16);
+                  android.graphics.drawable.GradientDrawable verde = new android.graphics.drawable.GradientDrawable();
+                  verde.setColor(0xFF12A66A);
+                  float dens = getResources().getDisplayMetrics().density;
+                  verde.setCornerRadius(24 * dens);
+                  boton.setBackground(verde);
+                  boton.setPadding((int) (22 * dens), 0, (int) (22 * dens), 0);
+                  boton.setVisibility(android.view.View.GONE);
+                  boton.setOnClickListener(v -> actualizar());
+                  FrameLayout.LayoutParams abajo = new FrameLayout.LayoutParams(-2, (int) (48 * dens), android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+                  abajo.bottomMargin = (int) (90 * dens);
+                  raiz.addView(boton, abajo);
                   web.loadUrl(getString(R.string.web));
               }
 
@@ -147,22 +180,112 @@ jobs:
                   super.onDestroy();
               }
 
-              // Avisa si en GitHub Releases hay un APK más nuevo que este
-              void buscaVersion() {
+              Button boton;
+              String apkNuevo;
+              long buscado = 0;
+              boolean bajando = false;
+
+              // Si en GitHub hay un APK mas nuevo que este, muestra el boton
+              void buscarActualizacion() {
+                  if (System.currentTimeMillis() - buscado < 120000) return;
+                  buscado = System.currentTimeMillis();
                   new Thread(() -> {
                       try {
-                          String repo = getString(R.string.repo);
-                          java.io.InputStream in = new java.net.URL("https://api.github.com/repos/" + repo + "/releases/latest").openStream();
-                          String json = new java.util.Scanner(in, "UTF-8").useDelimiter("\\A").next();
-                          int nueva = Integer.parseInt(new org.json.JSONObject(json).getString("tag_name").substring(1));
-                          int mia = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
-                          if (nueva > mia) runOnUiThread(() -> new android.app.AlertDialog.Builder(this)
-                              .setTitle("Hay una actualización")
-                              .setPositiveButton("Actualizar", (d, w) -> startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
-                                  Uri.parse("https://github.com/" + repo + "/releases/latest/download/MamboMusic.apk"))))
-                              .setNegativeButton("Luego", null).show());
-                      } catch (Exception e) {}
+                          java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
+                              "https://api.github.com/repos/" + getString(R.string.repo) + "/releases/latest").openConnection();
+                          c.setConnectTimeout(8000);
+                          c.setReadTimeout(8000);
+                          String txt = new java.util.Scanner(c.getInputStream(), "UTF-8").useDelimiter("\\A").next();
+                          org.json.JSONObject r = new org.json.JSONObject(txt);
+                          if (Integer.parseInt(r.getString("tag_name").substring(1)) <= getPackageManager().getPackageInfo(getPackageName(), 0).versionCode) return;
+                          String apk = r.getJSONArray("assets").getJSONObject(0).getString("browser_download_url");
+                          runOnUiThread(() -> { apkNuevo = apk; boton.setVisibility(android.view.View.VISIBLE); });
+                      } catch (Exception e) {} // sin internet o repo privado: no sale el boton
                   }).start();
+              }
+
+              // Descarga el APK con barra de progreso y se lo entrega a Android para instalarlo
+              void actualizar() {
+                  if (bajando) return;
+                  if (!getPackageManager().canRequestPackageInstalls()) {
+                      Toast.makeText(this, "Activa 'Instalar apps desconocidas' para Mambo Music, regresa y toca Actualizar", Toast.LENGTH_LONG).show();
+                      startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                      return;
+                  }
+                  bajando = true;
+                  ProgressBar barra = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+                  barra.setMax(100);
+                  int margen = (int) (24 * getResources().getDisplayMetrics().density);
+                  FrameLayout hueco = new FrameLayout(this);
+                  hueco.setPadding(margen, margen / 2, margen, 0);
+                  hueco.addView(barra);
+                  android.app.AlertDialog aviso = new android.app.AlertDialog.Builder(this)
+                      .setTitle("Actualizando Mambo Music").setMessage("Descargando 0%").setView(hueco).setCancelable(false).show();
+                  new Thread(() -> {
+                      android.content.pm.PackageInstaller.Session sesion = null;
+                      try {
+                          android.content.pm.PackageInstaller instalador = getPackageManager().getPackageInstaller();
+                          android.content.pm.PackageInstaller.SessionParams datos = new android.content.pm.PackageInstaller.SessionParams(
+                              android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                          datos.setAppPackageName(getPackageName());
+                          int id = instalador.createSession(datos);
+                          sesion = instalador.openSession(id);
+                          java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(apkNuevo).openConnection();
+                          c.setConnectTimeout(15000);
+                          c.setReadTimeout(30000);
+                          long total = c.getContentLengthLong(), van = 0;
+                          try (java.io.InputStream in = c.getInputStream();
+                               java.io.OutputStream out = sesion.openWrite("mambo.apk", 0, -1)) {
+                              byte[] trozo = new byte[65536];
+                              int n, antes = -1;
+                              while ((n = in.read(trozo)) > 0) {
+                                  out.write(trozo, 0, n);
+                                  van += n;
+                                  int pct = total > 0 ? (int) (van * 100 / total) : 0;
+                                  if (pct != antes) {
+                                      antes = pct;
+                                      runOnUiThread(() -> { barra.setProgress(pct); aviso.setMessage("Descargando " + pct + "%"); });
+                                  }
+                              }
+                              sesion.fsync(out);
+                          }
+                          if (total > 0 && van != total) throw new java.io.IOException("descarga incompleta");
+                          Intent vuelta = new Intent(this, MainActivity.class).setAction("INSTALACION");
+                          int banderas = android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                              | (android.os.Build.VERSION.SDK_INT >= 31 ? android.app.PendingIntent.FLAG_MUTABLE : 0);
+                          sesion.commit(android.app.PendingIntent.getActivity(this, id, vuelta, banderas).getIntentSender());
+                          sesion.close();
+                          runOnUiThread(() -> { aviso.dismiss(); bajando = false; });
+                      } catch (Exception e) {
+                          if (sesion != null) try { sesion.abandon(); } catch (Exception x) {}
+                          runOnUiThread(() -> {
+                              aviso.dismiss();
+                              bajando = false;
+                              Toast.makeText(this, "No se pudo actualizar: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                          });
+                      }
+                  }).start();
+              }
+
+              // Android contesta aqui: si pide confirmacion se abre su pantalla de instalar
+              @Override protected void onNewIntent(Intent i) {
+                  super.onNewIntent(i);
+                  if (!"INSTALACION".equals(i.getAction())) return;
+                  int estado = i.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999);
+                  if (estado == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                      Intent confirmar = i.getParcelableExtra(Intent.EXTRA_INTENT);
+                      if (confirmar != null) startActivity(confirmar);
+                  } else if (estado != android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+                      Toast.makeText(this, "No se instaló: " + i.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE), Toast.LENGTH_LONG).show();
+                          // si Android lo rechaza, se baja con el navegador y se instala a mano
+                          if (apkNuevo != null) try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(apkNuevo))); } catch (Exception e) {}
+                  }
+              }
+
+
+              @Override protected void onResume() {
+                  super.onResume();
+                  buscarActualizacion();
               }
 
               void entrarConGoogle() {

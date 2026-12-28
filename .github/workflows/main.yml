@@ -38,7 +38,7 @@ jobs:
 
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral(); maven { url 'https://jitpack.io' } } }
           include ':app'
           EOF
 
@@ -57,6 +57,7 @@ jobs:
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
+                  coreLibraryDesugaringEnabled true
               }
               if (rootProject.file('firma.jks').exists()) {
                   signingConfigs {
@@ -70,6 +71,8 @@ jobs:
               }
           }
           dependencies {
+              implementation 'com.github.teamnewpipe:NewPipeExtractor:v0.27.1'
+              coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
               implementation 'androidx.activity:activity:1.9.3'
               implementation 'androidx.credentials:credentials:1.3.0'
               implementation 'androidx.credentials:credentials-play-services-auth:1.3.0'
@@ -337,44 +340,66 @@ jobs:
                   return c;
               }
 
-              static final String AGENTE = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
+          static final String AGENTE = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0";
+          static boolean listo = false;
 
-              String enlace(String id) throws Exception {
-                  String visita = null, motivo = "sin enlace de audio";
-                  for (int intento = 0; intento < 2; intento++) {
-                      org.json.JSONObject cliente = new org.json.JSONObject()
-                          .put("clientName", "ANDROID_VR").put("clientVersion", "1.65.10")
-                          .put("deviceMake", "Oculus").put("deviceModel", "Quest 3").put("androidSdkVersion", 32)
-                          .put("osName", "Android").put("osVersion", "12L").put("hl", "es").put("gl", "MX");
-                      if (visita != null) cliente.put("visitorData", visita);
-                      org.json.JSONObject cuerpo = new org.json.JSONObject()
-                          .put("context", new org.json.JSONObject().put("client", cliente))
-                          .put("videoId", id).put("contentCheckOk", true).put("racyCheckOk", true);
-                      java.net.HttpURLConnection c = abre("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", AGENTE);
-                      c.setDoOutput(true);
-                      c.setRequestProperty("Content-Type", "application/json");
-                      try (java.io.OutputStream o = c.getOutputStream()) { o.write(cuerpo.toString().getBytes("UTF-8")); }
-                      org.json.JSONObject j = new org.json.JSONObject(
-                          new java.util.Scanner(c.getInputStream(), "UTF-8").useDelimiter("\\A").next());
-                      org.json.JSONObject datos = j.optJSONObject("streamingData");
-                      org.json.JSONArray formatos = datos == null ? null : datos.optJSONArray("adaptiveFormats");
-                      String mejor = null;
-                      int calidad = -1;
-                      for (int i = 0; formatos != null && i < formatos.length(); i++) {
-                          org.json.JSONObject f = formatos.getJSONObject(i);
-                          if (f.has("url") && f.optString("mimeType").startsWith("audio/mp4") && f.optInt("bitrate") > calidad) {
-                              mejor = f.getString("url");
-                              calidad = f.optInt("bitrate");
-                          }
-                      }
-                      if (mejor != null) return mejor;
-                      org.json.JSONObject p = j.optJSONObject("playabilityStatus");
-                      if (p != null) motivo = p.optString("status") + " " + p.optString("reason");
-                      org.json.JSONObject rc = j.optJSONObject("responseContext");
-                      visita = rc == null ? null : rc.optString("visitorData", null);
+          // Con esto NewPipe Extractor hace sus peticiones desde el teléfono
+          static class Descargador extends org.schabi.newpipe.extractor.downloader.Downloader {
+              @Override public org.schabi.newpipe.extractor.downloader.Response execute(
+                      org.schabi.newpipe.extractor.downloader.Request p)
+                      throws java.io.IOException, org.schabi.newpipe.extractor.exceptions.ReCaptchaException {
+                  java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(p.url()).openConnection();
+                  c.setConnectTimeout(15000);
+                  c.setReadTimeout(30000);
+                  c.setRequestMethod(p.httpMethod());
+                  c.setRequestProperty("User-Agent", AGENTE);
+                  for (java.util.Map.Entry<String, java.util.List<String>> h : p.headers().entrySet()) {
+                      c.setRequestProperty(h.getKey(), null);
+                      for (String valor : h.getValue()) c.addRequestProperty(h.getKey(), valor);
                   }
-                  throw new Exception(motivo);
+                  byte[] datos = p.dataToSend();
+                  if (datos != null) {
+                      c.setDoOutput(true);
+                      try (java.io.OutputStream o = c.getOutputStream()) { o.write(datos); }
+                  }
+                  int codigo = c.getResponseCode();
+                  if (codigo == 429) throw new org.schabi.newpipe.extractor.exceptions.ReCaptchaException("YouTube pide captcha", p.url());
+                  java.io.InputStream in = codigo >= 400 ? c.getErrorStream() : c.getInputStream();
+                  java.io.ByteArrayOutputStream todo = new java.io.ByteArrayOutputStream();
+                  if (in != null) try (java.io.InputStream e = in) {
+                      byte[] trozo = new byte[8192];
+                      int n;
+                      while ((n = e.read(trozo)) > 0) todo.write(trozo, 0, n);
+                  }
+                  return new org.schabi.newpipe.extractor.downloader.Response(codigo, c.getResponseMessage(),
+                      c.getHeaderFields(), todo.toString("UTF-8"), c.getURL().toString());
               }
+          }
+
+          String enlace(String id) throws Exception {
+              synchronized (MainActivity.class) {
+                  if (!listo) {
+                      org.schabi.newpipe.extractor.NewPipe.init(new Descargador(),
+                          new org.schabi.newpipe.extractor.localization.Localization("es", "MX"),
+                          new org.schabi.newpipe.extractor.localization.ContentCountry("MX"));
+                      listo = true;
+                  }
+              }
+              org.schabi.newpipe.extractor.stream.StreamInfo info = org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(
+                  org.schabi.newpipe.extractor.ServiceList.YouTube, "https://www.youtube.com/watch?v=" + id);
+              String mejor = null;
+              int calidad = -2;
+              for (org.schabi.newpipe.extractor.stream.AudioStream a : info.getAudioStreams()) {
+                  if (a.isUrl() && a.getFormat() == org.schabi.newpipe.extractor.MediaFormat.M4A
+                          && a.getDeliveryMethod() == org.schabi.newpipe.extractor.stream.DeliveryMethod.PROGRESSIVE_HTTP
+                          && a.getAverageBitrate() > calidad) {
+                      mejor = a.getContent();
+                      calidad = a.getAverageBitrate();
+                  }
+              }
+              if (mejor == null) throw new Exception("sin audio m4a");
+              return mejor;
+          }
 
               void bajaAudio(String id) {
                   String error = "";
@@ -397,7 +422,7 @@ jobs:
                               if (van == antes) throw new Exception("descarga incompleta");
                           }
                       }
-                  } catch (Exception e) {
+                  } catch (Throwable e) {
                       temporal(id).delete();
                       error = String.valueOf(e.getMessage());
                   }

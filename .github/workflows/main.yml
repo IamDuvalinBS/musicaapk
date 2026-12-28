@@ -392,6 +392,8 @@ jobs:
               for (org.schabi.newpipe.extractor.stream.AudioStream a : info.getAudioStreams()) {
                   if (a.isUrl() && a.getFormat() == org.schabi.newpipe.extractor.MediaFormat.M4A
                           && a.getDeliveryMethod() == org.schabi.newpipe.extractor.stream.DeliveryMethod.PROGRESSIVE_HTTP
+                          && a.getAudioTrackType() != org.schabi.newpipe.extractor.stream.AudioTrackType.DUBBED
+                          && a.getAudioTrackType() != org.schabi.newpipe.extractor.stream.AudioTrackType.DESCRIPTIVE
                           && a.getAverageBitrate() > calidad) {
                       mejor = a.getContent();
                       calidad = a.getAverageBitrate();

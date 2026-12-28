@@ -6,6 +6,8 @@ on:
 env:
   # La direccion de tu web de musica. Revisa que sea exactamente la tuya.
   WEB: https://musica.iamduvalin-43c.workers.dev
+  # ID de cliente WEB de Firebase (el mismo que usa Apkmam)
+  WEB_CLIENT_ID: 245481846097-ulq0c42o4lcqjlnj3eklitve26s512kq.apps.googleusercontent.com
 
 jobs:
   apk:
@@ -27,10 +29,12 @@ jobs:
         run: |
           P=app/src/main
           mkdir -p $P/java/com/mambo/music $P/res/drawable $P/res/values
-          echo "<resources><string name=\"web\">$WEB</string><string name=\"repo\">$GITHUB_REPOSITORY</string></resources>" > $P/res/values/ids.xml
+          echo "<resources><string name=\"web\">$WEB</string><string name=\"cliente\">$WEB_CLIENT_ID</string><string name=\"repo\">$GITHUB_REPOSITORY</string></resources>" > $P/res/values/ids.xml
           curl -fsSL https://mamboweb.iamduvalin-43c.workers.dev/img/logo.jpg -o $P/res/drawable/logo.jpg
           if [ -z "$FIRMA" ]; then echo "::error::Falta el secreto FIRMA"; exit 1; fi
           echo "$FIRMA" | base64 -d > firma.jks
+
+          printf 'android.useAndroidX=true\n' > gradle.properties
 
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -50,6 +54,10 @@ jobs:
                   versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER'))
                   versionName System.getenv('GITHUB_RUN_NUMBER')
               }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
               if (rootProject.file('firma.jks').exists()) {
                   signingConfigs {
                       debug {
@@ -60,6 +68,11 @@ jobs:
                       }
                   }
               }
+          }
+          dependencies {
+              implementation 'androidx.credentials:credentials:1.3.0'
+              implementation 'androidx.credentials:credentials-play-services-auth:1.3.0'
+              implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
           }
           EOF
 
@@ -91,6 +104,9 @@ jobs:
           import android.view.inputmethod.EditorInfo;
           import android.webkit.*;
           import android.widget.*;
+          import androidx.credentials.*;
+          import androidx.credentials.exceptions.*;
+          import com.google.android.libraries.identity.googleid.*;
 
           public class MainActivity extends Activity {
               WebView web;
@@ -149,7 +165,32 @@ jobs:
                   }).start();
               }
 
+              void entrarConGoogle() {
+                  try {
+                      GetSignInWithGoogleOption opcion = new GetSignInWithGoogleOption.Builder(getString(R.string.cliente)).build();
+                      GetCredentialRequest pedido = new GetCredentialRequest.Builder().addCredentialOption(opcion).build();
+                      CredentialManager.create(this).getCredentialAsync(this, pedido, null, this::runOnUiThread,
+                          new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                              @Override public void onResult(GetCredentialResponse r) {
+                                  try {
+                                      String token = GoogleIdTokenCredential.createFrom(r.getCredential().getData()).getIdToken();
+                                      web.evaluateJavascript("firebase.auth().signInWithCredential(firebase.auth.GoogleAuthProvider.credential("
+                                          + org.json.JSONObject.quote(token) + ")).catch(e => alert(e.message))", null);
+                                  } catch (Throwable t) {
+                                      Toast.makeText(MainActivity.this, "Token: " + t, Toast.LENGTH_LONG).show();
+                                  }
+                              }
+                              @Override public void onError(GetCredentialException e) {
+                                  Toast.makeText(MainActivity.this, "Google: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                              }
+                          });
+                  } catch (Throwable t) {
+                      Toast.makeText(this, "Error: " + t, Toast.LENGTH_LONG).show();
+                  }
+              }
+
               class Puente {
+                  @JavascriptInterface public void google() { runOnUiThread(() -> entrarConGoogle()); }
                   @JavascriptInterface public void estado(String titulo, String artista, boolean sonando) {
                       android.content.Intent i = new android.content.Intent(MainActivity.this, Musica.class)
                           .putExtra("t", titulo).putExtra("a", artista).putExtra("s", sonando);

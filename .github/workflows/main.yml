@@ -27,9 +27,10 @@ jobs:
         run: |
           P=app/src/main
           mkdir -p $P/java/com/mambo/music $P/res/drawable $P/res/values
-          echo "<resources><string name=\"web\">$WEB</string></resources>" > $P/res/values/ids.xml
+          echo "<resources><string name=\"web\">$WEB</string><string name=\"repo\">$GITHUB_REPOSITORY</string></resources>" > $P/res/values/ids.xml
           curl -fsSL https://mamboweb.iamduvalin-43c.workers.dev/img/logo.jpg -o $P/res/drawable/logo.jpg
-          if [ -n "$FIRMA" ]; then echo "$FIRMA" | base64 -d > firma.jks; fi
+          if [ -z "$FIRMA" ]; then echo "::error::Falta el secreto FIRMA"; exit 1; fi
+          echo "$FIRMA" | base64 -d > firma.jks
 
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -92,28 +93,10 @@ jobs:
           import android.widget.*;
 
           public class MainActivity extends Activity {
-              // Agrega aqui las paginas que quieras: nombre y direccion de busqueda
-              static final String[] NOMBRES = {"Mambo", "YouTube", "SoundCloud", "Bandcamp", "Audius"};
-              static final String[] BUSCAR = {
-                  "", "https://m.youtube.com/results?search_query=", "https://m.soundcloud.com/search?q=",
-                  "https://bandcamp.com/search?q=", "https://audius.co/search?query="
-              };
               WebView web;
 
               @Override protected void onCreate(Bundle b) {
                   super.onCreate(b);
-                  LinearLayout todo = new LinearLayout(this);
-                  todo.setOrientation(LinearLayout.VERTICAL);
-                  todo.setFitsSystemWindows(true);
-                  LinearLayout barra = new LinearLayout(this);
-                  Spinner sitio = new Spinner(this);
-                  sitio.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, NOMBRES));
-                  EditText caja = new EditText(this);
-                  caja.setHint("Buscar o pegar una direccion");
-                  caja.setSingleLine(true);
-                  caja.setImeOptions(EditorInfo.IME_ACTION_GO);
-                  barra.addView(sitio);
-                  barra.addView(caja, new LinearLayout.LayoutParams(0, -2, 1));
                   // Sigue "visible" para la web aunque salgas de la app: así no se pausa
                   web = new WebView(this) {
                       @Override protected void onWindowVisibilityChanged(int v) { super.onWindowVisibilityChanged(android.view.View.VISIBLE); }
@@ -132,21 +115,9 @@ jobs:
                       }
                   });
                   web.setWebChromeClient(new WebChromeClient());
-                  caja.setOnEditorActionListener((v, id, ev) -> {
-                      String t = caja.getText().toString().trim();
-                      int i = sitio.getSelectedItemPosition();
-                      if (t.isEmpty()) web.loadUrl(i == 0 ? getString(R.string.web) : BUSCAR[i]);
-                      else if (!t.contains(" ") && t.contains(".")) web.loadUrl(t.startsWith("http") ? t : "https://" + t);
-                      else web.loadUrl((i == 0 ? BUSCAR[1] : BUSCAR[i]) + Uri.encode(t));
-                      return true;
-                  });
-                  Button inicio = new Button(this);
-                  inicio.setText("Inicio");
-                  inicio.setOnClickListener(v -> web.loadUrl(getString(R.string.web)));
-                  barra.addView(inicio);
-                  todo.addView(barra);
-                  todo.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
-                  setContentView(todo);
+                  web.setFitsSystemWindows(true);
+                  setContentView(web);
+                  buscaVersion();
                   web.loadUrl(getString(R.string.web));
               }
 
@@ -158,6 +129,24 @@ jobs:
                   stopService(new android.content.Intent(this, Musica.class));
                   web.destroy();
                   super.onDestroy();
+              }
+
+              // Avisa si en GitHub Releases hay un APK más nuevo que este
+              void buscaVersion() {
+                  new Thread(() -> {
+                      try {
+                          String repo = getString(R.string.repo);
+                          java.io.InputStream in = new java.net.URL("https://api.github.com/repos/" + repo + "/releases/latest").openStream();
+                          String json = new java.util.Scanner(in, "UTF-8").useDelimiter("\\A").next();
+                          int nueva = Integer.parseInt(new org.json.JSONObject(json).getString("tag_name").substring(1));
+                          int mia = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+                          if (nueva > mia) runOnUiThread(() -> new android.app.AlertDialog.Builder(this)
+                              .setTitle("Hay una actualización")
+                              .setPositiveButton("Actualizar", (d, w) -> startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                  Uri.parse("https://github.com/" + repo + "/releases/latest/download/MamboMusic.apk"))))
+                              .setNegativeButton("Luego", null).show());
+                      } catch (Exception e) {}
+                  }).start();
               }
 
               class Puente {

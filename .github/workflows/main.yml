@@ -89,6 +89,7 @@ jobs:
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.WAKE_LOCK"/>
+            <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
             <application android:label="Mambo Music" android:appCategory="audio" android:icon="@drawable/logo" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
                         android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
@@ -177,6 +178,27 @@ jobs:
                   abajo.bottomMargin = (int) (90 * dens);
                   raiz.addView(boton, abajo);
                   web.loadUrl(getString(R.string.web));
+                  // Permiso para la barrita (solo se pide una vez)
+                  if (!Settings.canDrawOverlays(this) && !sp.getBoolean("isla", false)) {
+                      sp.edit().putBoolean("isla", true).apply();
+                      new android.app.AlertDialog.Builder(this).setTitle("Barrita de música")
+                          .setMessage("Para verla al salir de la app, activa 'Mostrar sobre otras apps' para Mambo Music.")
+                          .setPositiveButton("Activar", (d, w) -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                              Uri.parse("package:" + getPackageName()))))
+                          .setNegativeButton("Ahora no", null).show();
+                  }
+              }
+
+              @Override protected void onStart() {
+                  super.onStart();
+                  Musica.fuera = false;
+                  if (Musica.yo != null) Musica.yo.isla();
+              }
+
+              @Override protected void onStop() {
+                  super.onStop();
+                  Musica.fuera = true;
+                  if (Musica.yo != null) Musica.yo.isla();
               }
 
               @Override public void onBackPressed() {
@@ -492,6 +514,67 @@ jobs:
 
               static void manda(String x) { if (mando != null) mando.accept(x); }
 
+              static boolean fuera;
+              static Musica yo;
+              android.widget.LinearLayout pastilla;
+              android.widget.ImageView foto;
+              final java.util.List<android.animation.Animator> ondas = new java.util.ArrayList<>();
+
+              // Barrita flotante: portada y ondas, solo fuera de la app y mientras suena
+              void isla() {
+                  android.view.WindowManager wm = getSystemService(android.view.WindowManager.class);
+                  if (!fuera || !sonando || !android.provider.Settings.canDrawOverlays(this)) {
+                      for (android.animation.Animator a : ondas) a.cancel();
+                      ondas.clear();
+                      if (pastilla != null) { wm.removeView(pastilla); pastilla = null; }
+                      return;
+                  }
+                  if (pastilla == null) {
+                      float d = getResources().getDisplayMetrics().density;
+                      android.widget.LinearLayout p = new android.widget.LinearLayout(this);
+                      p.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                      p.setPadding((int) (5 * d), (int) (4 * d), (int) (14 * d), (int) (4 * d));
+                      android.graphics.drawable.GradientDrawable negro = new android.graphics.drawable.GradientDrawable();
+                      negro.setColor(0xFF000000);
+                      negro.setCornerRadius(20 * d);
+                      p.setBackground(negro);
+                      foto = new android.widget.ImageView(this);
+                      foto.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                      android.graphics.drawable.GradientDrawable circulo = new android.graphics.drawable.GradientDrawable();
+                      circulo.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                      circulo.setColor(0xFF333333);
+                      foto.setBackground(circulo);
+                      foto.setClipToOutline(true);
+                      p.addView(foto, new android.widget.LinearLayout.LayoutParams((int) (24 * d), (int) (24 * d)));
+                      p.addView(new android.view.View(this), new android.widget.LinearLayout.LayoutParams((int) (70 * d), 1));
+                      for (int k = 0; k < 5; k++) {
+                          android.view.View onda = new android.view.View(this);
+                          onda.setBackgroundColor(0xFFFF4D8D);
+                          android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams((int) (2 * d), (int) (14 * d));
+                          lp.leftMargin = (int) (2 * d);
+                          p.addView(onda, lp);
+                          android.animation.ObjectAnimator a = android.animation.ObjectAnimator.ofFloat(onda, "scaleY", 0.3f, 1f);
+                          a.setDuration(300 + k * 70);
+                          a.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+                          a.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+                          a.start();
+                          ondas.add(a);
+                      }
+                      p.setOnClickListener(v -> {
+                          try {
+                              PendingIntent.getActivity(this, 0, getPackageManager().getLaunchIntentForPackage(getPackageName()),
+                                  PendingIntent.FLAG_IMMUTABLE).send();
+                          } catch (PendingIntent.CanceledException e) {}
+                      });
+                      android.view.WindowManager.LayoutParams w = new android.view.WindowManager.LayoutParams(-2, -2,
+                          android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                          android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, android.graphics.PixelFormat.TRANSLUCENT);
+                      w.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
+                      try { wm.addView(p, w); pastilla = p; } catch (Exception e) { return; }
+                  }
+                  foto.setImageBitmap(arte);
+              }
+
               @Override public void onCreate() {
                   getSystemService(NotificationManager.class).createNotificationChannel(
                       new NotificationChannel("musica", "Reproductor", NotificationManager.IMPORTANCE_LOW));
@@ -508,6 +591,7 @@ jobs:
                   sesion.setSessionActivity(PendingIntent.getActivity(this, 0,
                       getPackageManager().getLaunchIntentForPackage(getPackageName()), PendingIntent.FLAG_IMMUTABLE));
                   sesion.setActive(true);
+                  yo = this;
               }
 
               Notification.Action boton(int icono, String nombre, String x) {
@@ -553,10 +637,14 @@ jobs:
                       .build();
                   if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
                   else startForeground(1, n);
+                  isla();
                   return START_NOT_STICKY;
               }
 
               @Override public void onDestroy() {
+                  fuera = false;
+                  isla();
+                  yo = null;
                   if (despierto.isHeld()) despierto.release();
                   sesion.release();
               }

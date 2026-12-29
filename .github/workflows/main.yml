@@ -9,10 +9,10 @@ env:
   # ID de cliente WEB de Firebase (el mismo que usa Apkmam)
   WEB_CLIENT_ID: 245481846097-ulq0c42o4lcqjlnj3eklitve26s512kq.apps.googleusercontent.com
   # Anuncios. Deja "si" mientras pruebas (salen anuncios de ejemplo de Google). Pon "no" para usar los tuyos.
-  PRUEBA_ANUNCIOS: "si"
+  PRUEBA_ANUNCIOS: "no"
   ANUNCIO_PREMIADO: ca-app-pub-2429069739761797/5392250135
   # Crea en AdMob un bloque tipo "Banner" y pega aqui su ID (con /)
-  ANUNCIO_BANNER: ""
+  ANUNCIO_BANNER: ca-app-pub-2429069739761797/9830400627
 
 jobs:
   apk:
@@ -223,14 +223,9 @@ jobs:
                   web.setWebChromeClient(new WebChromeClient());
                   FrameLayout raiz = new FrameLayout(this);
                   raiz.setFitsSystemWindows(true);
-                  LinearLayout columna = new LinearLayout(this);
-                  columna.setOrientation(LinearLayout.VERTICAL);
-                  arriba = new LinearLayout(this);
-                  arriba.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-                  arriba.setBackgroundColor(0xFF0C0A14);
-                  columna.addView(arriba, new LinearLayout.LayoutParams(-1, -2));
-                  columna.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
-                  raiz.addView(columna, new FrameLayout.LayoutParams(-1, -1));
+                  raiz.addView(web, new FrameLayout.LayoutParams(-1, -1));
+                  lienzo = raiz;
+                  web.setOnScrollChangeListener((v, x, y, ox, oy) -> colocaBanner());
                   com.google.android.gms.ads.MobileAds.initialize(this);
                   setContentView(raiz);
                   boton = new Button(this);
@@ -295,20 +290,33 @@ jobs:
                   super.onDestroy();
               }
 
-              LinearLayout arriba;
+              FrameLayout lienzo;
+              float anuncioY = -1, anuncioTope = 0; // los manda la web (debajo de los álbumes)
+
+              // El banner se mueve con la página y se esconde si no cabe completo
+              void colocaBanner() {
+                  if (banner == null) return;
+                  float d = getResources().getDisplayMetrics().density;
+                  float y = anuncioY * d - web.getScrollY();
+                  boolean cabe = anuncioY >= 0 && y >= 0 && y + 50 * d <= anuncioTope * d;
+                  banner.setTranslationY(y);
+                  banner.setVisibility(cabe ? android.view.View.VISIBLE : android.view.View.INVISIBLE);
+              }
               com.google.android.gms.ads.AdView banner;
 
               void ponBanner(boolean si) {
                   String id = getString(R.string.banner);
                   if (!si || id.isEmpty()) {
-                      if (banner != null) { arriba.removeView(banner); banner.destroy(); banner = null; }
+                      if (banner != null) { lienzo.removeView(banner); banner.destroy(); banner = null; }
                       return;
                   }
                   if (banner != null) return;
                   banner = new com.google.android.gms.ads.AdView(this);
                   banner.setAdUnitId(id);
                   banner.setAdSize(com.google.android.gms.ads.AdSize.BANNER);
-                  arriba.addView(banner);
+                  banner.setVisibility(android.view.View.INVISIBLE);
+                  lienzo.addView(banner, new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL));
+                  colocaBanner();
                   banner.loadAd(new com.google.android.gms.ads.AdRequest.Builder().build());
               }
 
@@ -629,6 +637,9 @@ jobs:
                       }).start();
                   }
                   @JavascriptInterface public void anuncios(boolean si) { runOnUiThread(() -> ponBanner(si)); }
+                  @JavascriptInterface public void lugarAnuncio(float y, float tope) {
+                      runOnUiThread(() -> { anuncioY = y; anuncioTope = tope; colocaBanner(); });
+                  }
                   @JavascriptInterface public void premiado() { runOnUiThread(() -> MainActivity.this.premiado()); }
                   @JavascriptInterface public void drive() { runOnUiThread(() -> pideDrive()); }
                   @JavascriptInterface public void caratula(String url) {

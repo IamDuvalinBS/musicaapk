@@ -199,6 +199,15 @@ jobs:
                   super.onStop();
                   Musica.fuera = true;
                   if (Musica.yo != null) Musica.yo.isla();
+                  // Aviso de diagnóstico: dice si la barrita salió y, si no, por qué
+                  web.postDelayed(() -> {
+                      if (!Musica.fuera) return;
+                      String r = !Settings.canDrawOverlays(this) ? "falta el permiso"
+                          : Musica.yo == null ? "el reproductor no arrancó"
+                          : !Musica.yo.sonando ? "la app cree que no hay música sonando"
+                          : Musica.yo.pastilla == null ? "error: " + Musica.yo.falla : "visible";
+                      Toast.makeText(getApplicationContext(), "Barrita: " + r, Toast.LENGTH_LONG).show();
+                  }, 1500);
               }
 
               @Override public void onBackPressed() {
@@ -518,6 +527,7 @@ jobs:
               static Musica yo;
               android.widget.LinearLayout pastilla;
               android.widget.ImageView foto;
+              String falla = "";
               final java.util.List<android.animation.Animator> ondas = new java.util.ArrayList<>();
 
               // Barrita flotante: portada y ondas, solo fuera de la app y mientras suena
@@ -570,7 +580,7 @@ jobs:
                           android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                           android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, android.graphics.PixelFormat.TRANSLUCENT);
                       w.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
-                      try { wm.addView(p, w); pastilla = p; } catch (Exception e) { return; }
+                      try { wm.addView(p, w); pastilla = p; } catch (Exception e) { falla = e.toString(); return; }
                   }
                   foto.setImageBitmap(arte);
               }

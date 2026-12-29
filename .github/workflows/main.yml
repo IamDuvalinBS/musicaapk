@@ -199,15 +199,6 @@ jobs:
                   super.onStop();
                   Musica.fuera = true;
                   if (Musica.yo != null) Musica.yo.isla();
-                  // Aviso de diagnóstico: dice si la barrita salió y, si no, por qué
-                  web.postDelayed(() -> {
-                      if (!Musica.fuera) return;
-                      String r = !Settings.canDrawOverlays(this) ? "falta el permiso"
-                          : Musica.yo == null ? "el reproductor no arrancó"
-                          : !Musica.yo.sonando ? "la app cree que no hay música sonando"
-                          : Musica.yo.pastilla == null ? "error: " + Musica.yo.falla : "visible";
-                      Toast.makeText(getApplicationContext(), "Barrita: " + r, Toast.LENGTH_LONG).show();
-                  }, 1500);
               }
 
               @Override public void onBackPressed() {
@@ -556,7 +547,7 @@ jobs:
                       foto.setBackground(circulo);
                       foto.setClipToOutline(true);
                       p.addView(foto, new android.widget.LinearLayout.LayoutParams((int) (24 * d), (int) (24 * d)));
-                      p.addView(new android.view.View(this), new android.widget.LinearLayout.LayoutParams((int) (70 * d), 1));
+                      p.addView(new android.view.View(this), new android.widget.LinearLayout.LayoutParams((int) (120 * d), 1));
                       for (int k = 0; k < 5; k++) {
                           android.view.View onda = new android.view.View(this);
                           onda.setBackgroundColor(0xFFFF4D8D);
@@ -578,8 +569,15 @@ jobs:
                       });
                       android.view.WindowManager.LayoutParams w = new android.view.WindowManager.LayoutParams(-2, -2,
                           android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                          android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, android.graphics.PixelFormat.TRANSLUCENT);
+                          android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                              | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                              | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, android.graphics.PixelFormat.TRANSLUCENT);
                       w.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
+                      // A dos tercios de la barra de estado: justo bajo los iconos
+                      int barra = getResources().getIdentifier("status_bar_height", "dimen", "android");
+                      w.y = barra > 0 ? getResources().getDimensionPixelSize(barra) * 2 / 3 : (int) (32 * d);
+                      if (Build.VERSION.SDK_INT >= 30) w.layoutInDisplayCutoutMode =
+                          android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
                       try { wm.addView(p, w); pastilla = p; } catch (Exception e) { falla = e.toString(); return; }
                   }
                   foto.setImageBitmap(arte);

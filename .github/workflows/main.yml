@@ -180,7 +180,12 @@ jobs:
               }
 
               @Override public void onBackPressed() {
-                  if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); // atrás no corta la música
+                  web.evaluateJavascript("window.atras ? atras() : false", new android.webkit.ValueCallback<String>() {
+                      @Override public void onReceiveValue(String cerro) {
+                          if ("true".equals(cerro)) return;
+                          if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); // atrás no corta la música
+                      }
+                  });
               }
 
               @Override protected void onDestroy() {

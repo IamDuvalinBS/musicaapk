@@ -80,6 +80,19 @@ jobs:
           }
           EOF
 
+          mkdir -p $P/res/drawable
+          cat > $P/res/drawable/ic_noche.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="24" android:viewportHeight="24">
+            <path android:fillColor="#0C0A14" android:pathData="M0,0h24v24h-24z"/>
+            <path android:fillColor="#FF4D8D" android:pathData="M10,5v9.55A3.5,3.5 0,1 0,12 17.7V9h5V5z"/>
+          </vector>
+          EOF
+          cat > $P/res/drawable/ic_nota.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="24" android:viewportHeight="24">
+            <path android:fillColor="#7B5CFF" android:pathData="M0,0h24v24h-24z"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M10,5v9.55A3.5,3.5 0,1 0,12 17.7V9h5V5z"/>
+          </vector>
+          EOF
           cat > $P/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
@@ -93,11 +106,25 @@ jobs:
             <application android:label="Mambo Music" android:appCategory="audio" android:icon="@drawable/logo" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
                         android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
+              </activity>
+              <activity-alias android:name=".Icono_clasico" android:targetActivity=".MainActivity" android:enabled="true" android:exported="true" android:icon="@drawable/logo">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>
                 </intent-filter>
-              </activity>
+              </activity-alias>
+              <activity-alias android:name=".Icono_noche" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/ic_noche">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity-alias>
+              <activity-alias android:name=".Icono_nota" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/ic_nota">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity-alias>
               <service android:name=".Musica" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
               <service android:name=".Isla" android:exported="true" android:label="Barrita de Mambo Music"
                        android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
@@ -478,6 +505,13 @@ jobs:
               @JavascriptInterface public void limpia(String id) {
                   if (id.matches("[A-Za-z0-9_-]{11}")) temporal(id).delete();
               }
+                  @JavascriptInterface public void icono(String n) {
+                      if (!java.util.Arrays.asList("clasico", "noche", "nota").contains(n)) return;
+                      android.content.pm.PackageManager pm = getPackageManager();
+                      for (String x : new String[]{n, "clasico", "noche", "nota"}) // primero activa el elegido
+                          pm.setComponentEnabledSetting(new android.content.ComponentName(getPackageName(), "com.mambo.music.Icono_" + x),
+                              x.equals(n) ? 1 : 2, android.content.pm.PackageManager.DONT_KILL_APP);
+                  }
                   @JavascriptInterface public void google() { runOnUiThread(() -> entrarConGoogle()); }
                   @JavascriptInterface public void portada(String id) {
                       if (!id.matches("[A-Za-z0-9_-]{11}") || id.equals(Musica.arteId)) return;

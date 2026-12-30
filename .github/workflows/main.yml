@@ -183,9 +183,13 @@ jobs:
 
           public class MainActivity extends Activity {
               WebView web;
+              static final android.os.Handler reloj = new android.os.Handler(android.os.Looper.getMainLooper());
+              static Runnable cierre;
 
               @Override protected void onCreate(Bundle b) {
                   super.onCreate(b);
+                  // Si reabres antes de los 5 segundos, se termina ya el cierre anterior
+                  if (cierre != null) { reloj.removeCallbacks(cierre); cierre.run(); cierre = null; }
                   final android.content.SharedPreferences sp = getSharedPreferences("crash", 0);
                   String previo = sp.getString("e", null);
                   if (previo != null) {
@@ -285,8 +289,15 @@ jobs:
               }
 
               @Override protected void onDestroy() {
-                  stopService(new android.content.Intent(this, Musica.class));
-                  web.destroy();
+                  // Cierre total: la web sube tu respaldo y 5 segundos después se apaga todo
+                  web.evaluateJavascript("window.cerrando && cerrando()", null);
+                  final WebView vieja = web;
+                  final android.content.Context app = getApplicationContext();
+                  cierre = () -> {
+                      app.stopService(new android.content.Intent(app, Musica.class));
+                      vieja.destroy();
+                  };
+                  reloj.postDelayed(cierre, 5000);
                   super.onDestroy();
               }
 
@@ -642,9 +653,10 @@ jobs:
                   }
                   @JavascriptInterface public void premiado() { runOnUiThread(() -> MainActivity.this.premiado()); }
                   @JavascriptInterface public void drive() { runOnUiThread(() -> pideDrive()); }
+                  @JavascriptInterface public void caratulaYt() {} // avisa a la web que ya acepta esas portadas
                   @JavascriptInterface public void caratula(String url) {
                       Uri u = Uri.parse(url);
-                      if (!"https".equals(u.getScheme()) || u.getHost() == null || !u.getHost().endsWith(".dzcdn.net")
+                      if (!"https".equals(u.getScheme()) || u.getHost() == null || !(u.getHost().endsWith(".dzcdn.net") || u.getHost().endsWith(".googleusercontent.com"))
                               || url.equals(Musica.arteId)) return;
                       Musica.arteId = url; Musica.arte = null;
                       new Thread(() -> {

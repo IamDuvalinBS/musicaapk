@@ -141,7 +141,7 @@ jobs:
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.WAKE_LOCK"/>
             <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
-            <application android:label="DarkSar Music" android:appCategory="audio" android:icon="@drawable/logo" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <application android:label="DarkStar Music" android:appCategory="audio" android:icon="@drawable/logo" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
               <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-2429069739761797~9360249457"/>
               <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
                         android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
@@ -169,7 +169,7 @@ jobs:
                 <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/compartir"/>
               </provider>
               <service android:name=".Musica" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
-              <service android:name=".Isla" android:exported="true" android:label="Barrita de DarkSar Music"
+              <service android:name=".Isla" android:exported="true" android:label="Barrita de DarkStar Music"
                        android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
                 <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
                 <meta-data android:name="android.accessibilityservice" android:resource="@xml/isla"/>
@@ -263,7 +263,7 @@ jobs:
                   if (!sp.getBoolean("isla2", false)) {
                       sp.edit().putBoolean("isla2", true).apply();
                       new android.app.AlertDialog.Builder(this).setTitle("Barrita arriba")
-                          .setMessage("Para ponerla entre los iconos y poder tocarla, activa 'Barrita de DarkSar Music' en Accesibilidad. No lee tu pantalla.")
+                          .setMessage("Para ponerla entre los iconos y poder tocarla, activa 'Barrita de DarkStar Music' en Accesibilidad. No lee tu pantalla.")
                           .setPositiveButton("Activar", (d, w) -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
                           .setNegativeButton("Ahora no", null).show();
                   }
@@ -271,7 +271,7 @@ jobs:
                   if (!Settings.canDrawOverlays(this) && !sp.getBoolean("isla", false)) {
                       sp.edit().putBoolean("isla", true).apply();
                       new android.app.AlertDialog.Builder(this).setTitle("Barrita de música")
-                          .setMessage("Para verla al salir de la app, activa 'Mostrar sobre otras apps' para DarkSar Music.")
+                          .setMessage("Para verla al salir de la app, activa 'Mostrar sobre otras apps' para DarkStar Music.")
                           .setPositiveButton("Activar", (d, w) -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                               Uri.parse("package:" + getPackageName()))))
                           .setNegativeButton("Ahora no", null).show();
@@ -350,7 +350,7 @@ jobs:
                       new com.google.android.gms.ads.rewarded.RewardedAdLoadCallback() {
                           @Override public void onAdLoaded(com.google.android.gms.ads.rewarded.RewardedAd anuncio) {
                               anuncio.show(MainActivity.this, premio ->
-                                  Toast.makeText(MainActivity.this, "¡Gracias por apoyar DarkSar Music!", Toast.LENGTH_LONG).show());
+                                  Toast.makeText(MainActivity.this, "¡Gracias por apoyar DarkStar Music!", Toast.LENGTH_LONG).show());
                           }
                           @Override public void onAdFailedToLoad(com.google.android.gms.ads.LoadAdError e) {
                               Toast.makeText(MainActivity.this, "No hay anuncio: " + e.getMessage(), Toast.LENGTH_LONG).show();
@@ -416,7 +416,7 @@ jobs:
               void actualizar() {
                   if (bajando) return;
                   if (!getPackageManager().canRequestPackageInstalls()) {
-                      Toast.makeText(this, "Activa 'Instalar apps desconocidas' para DarkSar Music, regresa y toca Actualizar", Toast.LENGTH_LONG).show();
+                      Toast.makeText(this, "Activa 'Instalar apps desconocidas' para DarkStar Music, regresa y toca Actualizar", Toast.LENGTH_LONG).show();
                       startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
                       return;
                   }
@@ -428,7 +428,7 @@ jobs:
                   hueco.setPadding(margen, margen / 2, margen, 0);
                   hueco.addView(barra);
                   android.app.AlertDialog aviso = new android.app.AlertDialog.Builder(this)
-                      .setTitle("Actualizando DarkSar Music").setMessage("Descargando 0%").setView(hueco).setCancelable(false).show();
+                      .setTitle("Actualizando DarkStar Music").setMessage("Descargando 0%").setView(hueco).setCancelable(false).show();
                   new Thread(() -> {
                       android.content.pm.PackageInstaller.Session sesion = null;
                       try {
@@ -483,6 +483,13 @@ jobs:
                   if (estado == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
                       Intent confirmar = i.getParcelableExtra(Intent.EXTRA_INTENT);
                       if (confirmar != null) startActivity(confirmar);
+                  } else if (estado != android.content.pm.PackageInstaller.STATUS_SUCCESS
+                          && String.valueOf(i.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE)).contains("VERIFICATION")) {
+                      // Play Protect no terminó de revisarla a la primera: se ofrece reintentar aquí mismo
+                      new android.app.AlertDialog.Builder(this).setTitle("Falta un paso")
+                          .setMessage("Google Play Protect no terminó de revisar la actualización. Toca Reintentar.")
+                          .setPositiveButton("Reintentar", (d, w) -> actualizar())
+                          .setNegativeButton("Ahora no", null).show();
                   } else if (estado != android.content.pm.PackageInstaller.STATUS_SUCCESS) {
                       Toast.makeText(this, "No se instaló: " + i.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE), Toast.LENGTH_LONG).show();
                           // si Android lo rechaza, se baja con el navegador y se instala a mano
@@ -946,7 +953,7 @@ jobs:
                   return new Notification.Action.Builder(Icon.createWithResource(this, icono), nombre, p).build();
               }
 
-              String titulo = "DarkSar Music", artista = "";
+              String titulo = "DarkStar Music", artista = "";
               boolean sonando;
 
               @Override public int onStartCommand(Intent i, int flags, int id) {
@@ -1012,5 +1019,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk DarkSarMusic.apk
-          gh release create "v$GITHUB_RUN_NUMBER" DarkSarMusic.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "DarkSar Music $GITHUB_RUN_NUMBER" --notes "APK nuevo" --latest
+          cp app/build/outputs/apk/debug/app-debug.apk DarkStarMusic.apk
+          gh release create "v$GITHUB_RUN_NUMBER" DarkStarMusic.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "DarkStar Music $GITHUB_RUN_NUMBER" --notes "APK nuevo" --latest

@@ -39,7 +39,13 @@ jobs:
             ANUNCIO_PREMIADO=ca-app-pub-3940256099942544/5224354917
           fi
           echo "<resources><string name=\"web\">$WEB</string><string name=\"cliente\">$WEB_CLIENT_ID</string><string name=\"repo\">$GITHUB_REPOSITORY</string><string name=\"banner\">$ANUNCIO_BANNER</string><string name=\"premiado\">$ANUNCIO_PREMIADO</string></resources>" > $P/res/values/ids.xml
-          curl -fsSL https://mamboweb.iamduvalin-43c.workers.dev/img/logo.jpg -o $P/res/drawable/logo.jpg
+          curl -fsSL "$WEB/logo.png" -o $P/res/drawable/logo_fg.png
+          cat > $P/res/drawable/logo.xml <<'EOF'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background><shape><solid android:color="#FF0B0220"/></shape></background>
+            <foreground><inset android:drawable="@drawable/logo_fg" android:inset="15%"/></foreground>
+          </adaptive-icon>
+          EOF
           if [ -z "$FIRMA" ]; then echo "::error::Falta el secreto FIRMA"; exit 1; fi
           echo "$FIRMA" | base64 -d > firma.jks
 
@@ -92,11 +98,12 @@ jobs:
           EOF
 
           mkdir -p $P/res/drawable
+          curl -fsSL "$WEB/logo-diamante.png" -o $P/res/drawable/ic_noche_fg.png
           cat > $P/res/drawable/ic_noche.xml <<'EOF'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="24" android:viewportHeight="24">
-            <path android:fillColor="#0C0A14" android:pathData="M0,0h24v24h-24z"/>
-            <path android:fillColor="#FF4D8D" android:pathData="M10,5v9.55A3.5,3.5 0,1 0,12 17.7V9h5V5z"/>
-          </vector>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background><shape><solid android:color="#FF0B0220"/></shape></background>
+            <foreground><inset android:drawable="@drawable/ic_noche_fg" android:inset="15%"/></foreground>
+          </adaptive-icon>
           EOF
           cat > $P/res/drawable/ic_nota.xml <<'EOF'
           <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="24" android:viewportHeight="24">
@@ -134,7 +141,7 @@ jobs:
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.WAKE_LOCK"/>
             <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
-            <application android:label="Mambo Music" android:appCategory="audio" android:icon="@drawable/logo" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <application android:label="DarkSar Music" android:appCategory="audio" android:icon="@drawable/logo" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
               <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-2429069739761797~9360249457"/>
               <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
                         android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
@@ -162,7 +169,7 @@ jobs:
                 <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/compartir"/>
               </provider>
               <service android:name=".Musica" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
-              <service android:name=".Isla" android:exported="true" android:label="Barrita de Mambo Music"
+              <service android:name=".Isla" android:exported="true" android:label="Barrita de DarkSar Music"
                        android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
                 <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
                 <meta-data android:name="android.accessibilityservice" android:resource="@xml/isla"/>
@@ -256,7 +263,7 @@ jobs:
                   if (!sp.getBoolean("isla2", false)) {
                       sp.edit().putBoolean("isla2", true).apply();
                       new android.app.AlertDialog.Builder(this).setTitle("Barrita arriba")
-                          .setMessage("Para ponerla entre los iconos y poder tocarla, activa 'Barrita de Mambo Music' en Accesibilidad. No lee tu pantalla.")
+                          .setMessage("Para ponerla entre los iconos y poder tocarla, activa 'Barrita de DarkSar Music' en Accesibilidad. No lee tu pantalla.")
                           .setPositiveButton("Activar", (d, w) -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
                           .setNegativeButton("Ahora no", null).show();
                   }
@@ -264,7 +271,7 @@ jobs:
                   if (!Settings.canDrawOverlays(this) && !sp.getBoolean("isla", false)) {
                       sp.edit().putBoolean("isla", true).apply();
                       new android.app.AlertDialog.Builder(this).setTitle("Barrita de música")
-                          .setMessage("Para verla al salir de la app, activa 'Mostrar sobre otras apps' para Mambo Music.")
+                          .setMessage("Para verla al salir de la app, activa 'Mostrar sobre otras apps' para DarkSar Music.")
                           .setPositiveButton("Activar", (d, w) -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                               Uri.parse("package:" + getPackageName()))))
                           .setNegativeButton("Ahora no", null).show();
@@ -343,7 +350,7 @@ jobs:
                       new com.google.android.gms.ads.rewarded.RewardedAdLoadCallback() {
                           @Override public void onAdLoaded(com.google.android.gms.ads.rewarded.RewardedAd anuncio) {
                               anuncio.show(MainActivity.this, premio ->
-                                  Toast.makeText(MainActivity.this, "¡Gracias por apoyar Mambo Music!", Toast.LENGTH_LONG).show());
+                                  Toast.makeText(MainActivity.this, "¡Gracias por apoyar DarkSar Music!", Toast.LENGTH_LONG).show());
                           }
                           @Override public void onAdFailedToLoad(com.google.android.gms.ads.LoadAdError e) {
                               Toast.makeText(MainActivity.this, "No hay anuncio: " + e.getMessage(), Toast.LENGTH_LONG).show();
@@ -409,7 +416,7 @@ jobs:
               void actualizar() {
                   if (bajando) return;
                   if (!getPackageManager().canRequestPackageInstalls()) {
-                      Toast.makeText(this, "Activa 'Instalar apps desconocidas' para Mambo Music, regresa y toca Actualizar", Toast.LENGTH_LONG).show();
+                      Toast.makeText(this, "Activa 'Instalar apps desconocidas' para DarkSar Music, regresa y toca Actualizar", Toast.LENGTH_LONG).show();
                       startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
                       return;
                   }
@@ -421,7 +428,7 @@ jobs:
                   hueco.setPadding(margen, margen / 2, margen, 0);
                   hueco.addView(barra);
                   android.app.AlertDialog aviso = new android.app.AlertDialog.Builder(this)
-                      .setTitle("Actualizando Mambo Music").setMessage("Descargando 0%").setView(hueco).setCancelable(false).show();
+                      .setTitle("Actualizando DarkSar Music").setMessage("Descargando 0%").setView(hueco).setCancelable(false).show();
                   new Thread(() -> {
                       android.content.pm.PackageInstaller.Session sesion = null;
                       try {
@@ -939,7 +946,7 @@ jobs:
                   return new Notification.Action.Builder(Icon.createWithResource(this, icono), nombre, p).build();
               }
 
-              String titulo = "Mambo Music", artista = "";
+              String titulo = "DarkSar Music", artista = "";
               boolean sonando;
 
               @Override public int onStartCommand(Intent i, int flags, int id) {
@@ -1005,5 +1012,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk MamboMusic.apk
-          gh release create "v$GITHUB_RUN_NUMBER" MamboMusic.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Mambo Music $GITHUB_RUN_NUMBER" --notes "APK nuevo" --latest
+          cp app/build/outputs/apk/debug/app-debug.apk DarkSarMusic.apk
+          gh release create "v$GITHUB_RUN_NUMBER" DarkSarMusic.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "DarkSar Music $GITHUB_RUN_NUMBER" --notes "APK nuevo" --latest

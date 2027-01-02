@@ -280,12 +280,14 @@ jobs:
 
               @Override protected void onStart() {
                   super.onStart();
+                  web.evaluateJavascript("window.fondo && fondo(false)", null);
                   Musica.fuera = false;
                   if (Musica.yo != null) Musica.yo.isla();
               }
 
               @Override protected void onStop() {
                   super.onStop();
+                  web.evaluateJavascript("window.fondo && fondo(true)", null);
                   Musica.fuera = true;
                   if (Musica.yo != null) Musica.yo.isla();
               }
